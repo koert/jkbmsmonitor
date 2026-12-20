@@ -100,7 +100,7 @@ fun HomeScreen(
                 else -> {
                     if (slots.isEmpty() && autoMode) {
                         MessageCard(
-                            "Looking for BMS units named \"${BmsManager.NAME_PREFIX}…\". " +
+                            "Looking for JK BMS units: the first ${BmsManager.MAX_BATTERIES} found are monitored. " +
                                 "Tap the gear to choose the BMS units to monitor.",
                         )
                     }

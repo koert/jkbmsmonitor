@@ -53,7 +53,7 @@ object BtPermissions {
  * JK BMS Bluetooth client: the Android counterpart of JKBmsBle in the batmon5 firmware.
  *
  * Monitors up to [MAX_BATTERIES] JK BMS units: the saved selection (matched by BLE address), or,
- * when no selection was ever saved, the first devices whose name starts with [NAME_PREFIX].
+ * when no selection was ever saved, the first JK BMS units a scan finds (any name).
  * Every JK BMS a scan sees is listed in [found]. Each battery has its own coroutine that connects,
  * requests the device info and then the cell info frames, and reconnects when the link drops.
  *
@@ -64,8 +64,6 @@ class BmsManager(private val context: Context) {
 
     companion object {
         const val MAX_BATTERIES = 4
-        /** Used only until a selection is saved (set the names in the JK BMS app). */
-        const val NAME_PREFIX = "Accu"
         private const val TAG = "JkBms"
 
         private const val CONNECT_TIMEOUT_MS = 10_000L
@@ -88,7 +86,7 @@ class BmsManager(private val context: Context) {
     private val _status = MutableStateFlow(BtStatus.NO_PERMISSION)
     val status: StateFlow<BtStatus> = _status.asStateFlow()
 
-    /** The saved selection; null = none saved, BMS units are found by name prefix. */
+    /** The saved selection; null = none saved: the first JK BMS units found are monitored. */
     private val _selection = MutableStateFlow(settings.loadSelection())
     val selection: StateFlow<List<BmsDeviceId>?> = _selection.asStateFlow()
 
@@ -320,15 +318,21 @@ class BmsManager(private val context: Context) {
         // Known device: reconnect now if disconnected
         val index = slots.indexOfFirst { it.device.address == address }
         if (index >= 0) {
-            if (slots[index].link == LinkState.DISCONNECTED) workers.getOrNull(index)?.kick()
+            val slot = slots[index]
+            if (slot.device.name.isEmpty() && name.isNotEmpty()) {
+                // Taken from an advertisement without scan response: now we know its name
+                _slots.value = slots.toMutableList().also { it[index] = slot.copy(device = slot.device.copy(name = name)) }
+            }
+            if (slot.link == LinkState.DISCONNECTED) workers.getOrNull(index)?.kick()
             return
         }
 
         // With a selection, only the selected devices (matched by address above) are monitored
-        if (_selection.value != null || !name.startsWith(NAME_PREFIX)) return
+        if (_selection.value != null) return
 
         // Known name with a new address (random MAC)
-        val byName = slots.indexOfFirst { it.device.name == name && it.link == LinkState.DISCONNECTED }
+        val byName = if (name.isEmpty()) -1 else
+            slots.indexOfFirst { it.device.name == name && it.link == LinkState.DISCONNECTED }
         val device = BmsDeviceId(address, name)
         if (byName >= 0) {
             Log.i(TAG, "[SCAN] '$name' has a new address $address")

@@ -7,7 +7,7 @@ import androidx.core.content.edit
 class BmsSettings(context: Context) {
     private val prefs = context.getSharedPreferences("bms", Context.MODE_PRIVATE)
 
-    /** The saved selection, or null when none was ever saved (then: find BMS units by name). */
+    /** The saved selection, or null when none was ever saved (then: monitor the first JK BMS units found). */
     fun loadSelection(): List<BmsDeviceId>? {
         if (!prefs.getBoolean(KEY_SAVED, false)) return null
         val text = prefs.getString(KEY_SELECTION, "") ?: ""
