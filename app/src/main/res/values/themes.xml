@@ -1,0 +1,8 @@
+<resources>
+    <!-- Only the window before Compose draws; the screens use the palette in ui/theme/Theme.kt -->
+    <style name="Theme.JKBMSMonitor" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:statusBarColor">@color/background</item>
+        <item name="android:navigationBarColor">@color/background</item>
+    </style>
+</resources>

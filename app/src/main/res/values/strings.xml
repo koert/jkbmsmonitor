@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">JK BMS monitor</string>
+    <string name="notification_channel">Battery monitoring</string>
+</resources>
