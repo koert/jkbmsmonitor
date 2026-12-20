@@ -1,0 +1,18 @@
+# Store text files with LF in the repository; check them out with the platform's line endings
+* text=auto
+
+# Shell scripts must keep LF, also on Windows (gradlew is run from WSL/Linux/macOS)
+gradlew text eol=lf
+*.sh    text eol=lf
+
+# Windows scripts keep CRLF
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+
+# Binary files
+*.jar   binary
+*.png   binary
+*.webp  binary
+*.jpg   binary
+*.keystore binary
+*.jks   binary
