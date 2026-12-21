@@ -21,6 +21,8 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +43,7 @@ import nl.zencode.jkbmsmonitor.bms.FoundBms
 /**
  * Every JK BMS in range, with signal strength; check the ones to monitor (at most MAX_BATTERIES).
  * Saved devices stay listed at the top even when they are not in range.
+ * [demo]: whether the demo mode is on, null when this build has none.
  */
 @Composable
 fun SelectScreen(
@@ -50,6 +53,8 @@ fun SelectScreen(
     onRefresh: () -> Unit,
     onSave: (List<BmsDeviceId>) -> Unit,
     onBack: () -> Unit,
+    demo: Boolean?,
+    onDemoChange: (Boolean) -> Unit,
 ) {
     // Checked addresses, in the order they were checked (= battery order)
     val checked = rememberSaveable(saver = listSaver(), init = {
@@ -90,6 +95,15 @@ fun SelectScreen(
                 "Close the JK BMS app first: a BMS accepts only one connection.",
             Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Palette.Label, fontSize = 13.sp,
         )
+        if (demo != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Demo mode (made-up batteries)", Modifier.weight(1f), fontSize = 15.sp)
+                Switch(
+                    checked = demo, onCheckedChange = onDemoChange,
+                    colors = SwitchDefaults.colors(checkedTrackColor = Palette.Ok),
+                )
+            }
+        }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),

@@ -98,7 +98,10 @@ private fun signed(value: Float, decimals: Int): String {
     }
 }
 
-fun formatPower(w: Float): String = signed(w, 0) + " W"
+/** In W, or in kW from 10 kW (what would round to more than 9999 W). */
+fun formatPower(w: Float): String =
+    if (abs(w) >= 9_999.5f) signed(w / 1_000, 2) + " kW" else signed(w, 0) + " W"
+
 fun formatCurrent(a: Float): String = signed(a, 1) + " A"
 fun formatVoltage(v: Float): String = "%.2f V".format(v)
 fun formatTemp(t: Float?): String = if (t == null) "--" else "%.1f °C".format(t)

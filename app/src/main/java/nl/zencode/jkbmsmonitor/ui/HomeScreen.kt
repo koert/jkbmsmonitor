@@ -65,10 +65,11 @@ fun HomeScreen(
     onOpenBattery: (Int) -> Unit,
     onGrantPermission: () -> Unit,
     onEnableBluetooth: () -> Unit,
+    title: String = "Batteries",
 ) {
     Column(Modifier.fillMaxSize()) {
         Header {
-            Text("Batteries", Modifier.padding(start = 12.dp).weight(1f), fontSize = 22.sp,
+            Text(title, Modifier.padding(start = 12.dp).weight(1f), fontSize = 22.sp,
                 fontWeight = FontWeight.Bold)
             if (!monitoring || !canMonitor) {
                 Text("Off", color = Palette.Label, fontSize = 15.sp)
@@ -252,10 +253,12 @@ private fun PowerMeter(power: Float?, modifier: Modifier) {
             drawLine(Palette.Label, Offset(size.width / 2, 0f), Offset(size.width / 2, METER_STROKE.toPx()), 2.dp.toPx())
         }
         MeterLabel("Power")
+        val text = if (power == null) "--" else formatPower(power)
         Text(
-            if (power == null) "--" else formatPower(power),
+            text,
             color = if (power == null) Palette.Value else flowColor(power),
-            fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+            fontSize = if (text.length > 7) 21.sp else 25.sp,  // "−12.35 kW" must fit inside the arc
+            fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
         )
     }
 }
