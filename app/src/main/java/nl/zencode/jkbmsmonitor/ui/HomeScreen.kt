@@ -1,20 +1,20 @@
 package nl.zencode.jkbmsmonitor.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,6 +26,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,7 +42,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nl.zencode.jkbmsmonitor.bms.BatterySlot
@@ -80,48 +84,83 @@ fun HomeScreen(
                 Icon(Icons.Filled.Settings, contentDescription = "BMS selection", tint = Palette.Label)
             }
         }
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            when (status) {
-                BtStatus.UNSUPPORTED -> MessageCard("This device has no Bluetooth Low Energy.")
-                BtStatus.NO_PERMISSION -> MessageCard(
-                    "The app needs the Bluetooth permission to find and connect to the JK BMS.",
-                    button = "Grant permission", onClick = onGrantPermission,
-                )
-                BtStatus.BLUETOOTH_OFF -> MessageCard(
-                    "Bluetooth is off.", button = "Turn on Bluetooth", onClick = onEnableBluetooth,
-                )
-                BtStatus.READY -> {}
-            }
-
-            OverviewCard(slots, monitoring && canMonitor)
-
-            when {
-                !canMonitor -> MessageCard(
-                    "No BMS selected. Tap the gear to choose the batteries to monitor.",
-                    button = "Select BMS", onClick = onOpenSelection,
-                )
-                !monitoring -> MessageCard(
-                    "Monitoring is off: all BMS units are disconnected, so the JK BMS app can " +
-                        "connect. Turn the switch on to connect again.",
-                )
-                else -> {
-                    slots.forEachIndexed { i, slot ->
-                        BatteryCard(slot, Modifier.clickable { onOpenBattery(i) })
-                    }
-                    if (slots.any { it.link != LinkState.CONNECTED }) {
-                        Text(
-                            "A JK BMS accepts only one Bluetooth connection: close the JK BMS app " +
-                                "(and other monitors) to let this app connect.",
-                            color = Palette.Label, fontSize = 13.sp,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    }
+        if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            // Overview on the left, batteries on the right; each side scrolls by itself
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ScrollColumn(Modifier.weight(1f).padding(start = 12.dp)) {
+                    OverviewCard(slots, monitoring && canMonitor, maxMeterScale = 1.2f)
+                }
+                ScrollColumn(Modifier.weight(1f).padding(end = 12.dp)) {
+                    StatusMessage(status, onGrantPermission, onEnableBluetooth)
+                    BatteryList(slots, monitoring, canMonitor, onOpenSelection, onOpenBattery)
                 }
             }
-            Spacer(Modifier.size(12.dp))
+        } else {
+            ScrollColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                StatusMessage(status, onGrantPermission, onEnableBluetooth)
+                OverviewCard(slots, monitoring && canMonitor)
+                BatteryList(slots, monitoring, canMonitor, onOpenSelection, onOpenBattery)
+            }
+        }
+    }
+}
+
+/** Cards below each other, scrolling when they don't fit. */
+@Composable
+private fun ScrollColumn(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(bottom = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content,
+    )
+}
+
+/** Why Bluetooth can't be used, with a button to solve it; nothing when it can. */
+@Composable
+private fun StatusMessage(status: BtStatus, onGrantPermission: () -> Unit, onEnableBluetooth: () -> Unit) {
+    when (status) {
+        BtStatus.UNSUPPORTED -> MessageCard("This device has no Bluetooth Low Energy.")
+        BtStatus.NO_PERMISSION -> MessageCard(
+            "The app needs the Bluetooth permission to find and connect to the JK BMS.",
+            button = "Grant permission", onClick = onGrantPermission,
+        )
+        BtStatus.BLUETOOTH_OFF -> MessageCard(
+            "Bluetooth is off.", button = "Turn on Bluetooth", onClick = onEnableBluetooth,
+        )
+        BtStatus.READY -> {}
+    }
+}
+
+/** One card per battery, or why there are none. Call in a [ScrollColumn]. */
+@Composable
+private fun BatteryList(
+    slots: List<BatterySlot>,
+    monitoring: Boolean,
+    canMonitor: Boolean,
+    onOpenSelection: () -> Unit,
+    onOpenBattery: (Int) -> Unit,
+) {
+    when {
+        !canMonitor -> MessageCard(
+            "No BMS selected. Tap the gear to choose the batteries to monitor.",
+            button = "Select BMS", onClick = onOpenSelection,
+        )
+        !monitoring -> MessageCard(
+            "Monitoring is off: all BMS units are disconnected, so the JK BMS app can " +
+                "connect. Turn the switch on to connect again.",
+        )
+        else -> {
+            slots.forEachIndexed { i, slot ->
+                BatteryCard(slot, Modifier.clickable { onOpenBattery(i) })
+            }
+            if (slots.any { it.link != LinkState.CONNECTED }) {
+                Text(
+                    "A JK BMS accepts only one Bluetooth connection: close the JK BMS app " +
+                        "(and other monitors) to let this app connect.",
+                    color = Palette.Label, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
         }
     }
 }
@@ -136,31 +175,41 @@ fun MessageCard(text: String, button: String? = null, onClick: () -> Unit = {}) 
     }
 }
 
-/** Average SOC and total power of the batteries with data. */
+private val METER_SIZE = 150.dp
+
+/**
+ * Average SOC and total power of the batteries with data. The meters, text included, are drawn at
+ * [maxMeterScale] times their normal size, or smaller when they don't fit next to each other.
+ */
 @Composable
-private fun OverviewCard(slots: List<BatterySlot>, monitoring: Boolean) {
+private fun OverviewCard(slots: List<BatterySlot>, monitoring: Boolean, maxMeterScale: Float = 1f) {
     val data = slots.mapNotNull { it.data }
     val soc = if (data.isEmpty()) null else data.map { it.soc }.average().roundToInt()
     val power = if (data.isEmpty()) null else data.sumOf { it.power.toDouble() }.toFloat()
 
     Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            // Smaller when two of them don't fit next to each other
-            val meter = Modifier.weight(1f, fill = false).widthIn(max = 150.dp).trimMeterGap().aspectRatio(1f)
-            Box(meter, contentAlignment = Alignment.Center) {
-                SocArc(soc ?: 0, Modifier.fillMaxSize())
-                MeterLabel("SOC")
-                Text(
-                    when {
-                        !monitoring -> "Off"
-                        soc == null -> "--"
-                        else -> "$soc%"
-                    },
-                    fontSize = 36.sp, fontWeight = FontWeight.Bold,
-                    color = if (monitoring) Palette.Value else Palette.Label,
-                )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val scale = (maxWidth / (METER_SIZE * 2 + 8.dp)).coerceAtMost(maxMeterScale)
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    val meter = Modifier.trimMeterGap().size(METER_SIZE)
+                    Box(meter, contentAlignment = Alignment.Center) {
+                        SocArc(soc ?: 0, Modifier.fillMaxSize())
+                        MeterLabel("SOC")
+                        Text(
+                            when {
+                                !monitoring -> "Off"
+                                soc == null -> "--"
+                                else -> "$soc%"
+                            },
+                            fontSize = 36.sp, fontWeight = FontWeight.Bold,
+                            color = if (monitoring) Palette.Value else Palette.Label,
+                        )
+                    }
+                    PowerMeter(power.takeIf { monitoring }, meter)
+                }
             }
-            PowerMeter(power.takeIf { monitoring }, meter)
         }
     }
 }
