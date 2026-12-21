@@ -18,8 +18,7 @@ turns amber from 0.050 V and red from 0.100 V, and the lowest cell then takes th
 ## Behaviour (as in batmon5)
 
 - **Which BMS units:** the ones checked on the selection screen, matched by Bluetooth address
-  and saved. Until a selection is saved, the app monitors the first JK BMS units it finds
-  (up to 4, any name).
+  and saved. Until a selection is saved, the app connects to nothing (unlike batmon5).
 - A JK BMS accepts only one Bluetooth connection: close the JK BMS app to let this app connect.
 - **Monitoring off** disconnects every BMS (so the JK BMS app can connect) and drops the values;
   the selection is kept. The state is saved.

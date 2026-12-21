@@ -94,15 +94,15 @@ private fun App(bms: BmsManager) {
     }
     // Keep monitoring in the background while it is on (the service stops itself when it's off)
     val context = LocalContext.current
-    LaunchedEffect(status, monitoring) {
-        if (status == BtStatus.READY && monitoring) MonitorService.start(context)
+    LaunchedEffect(status, monitoring, selection.isNotEmpty()) {
+        if (status == BtStatus.READY && monitoring && selection.isNotEmpty()) MonitorService.start(context)
     }
 
     when {
         screen == SCREEN_SELECT -> {
             BackHandler { screen = SCREEN_HOME }
             SelectScreen(
-                monitored = selection ?: slots.map { it.device },
+                monitored = selection,
                 found = found,
                 scanning = scanning,
                 onRefresh = { bms.startDiscovery() },
@@ -121,8 +121,7 @@ private fun App(bms: BmsManager) {
         else -> HomeScreen(
             slots = slots,
             monitoring = monitoring,
-            canMonitor = selection?.isNotEmpty() ?: true,
-            autoMode = selection == null,
+            canMonitor = selection.isNotEmpty(),
             status = status,
             onMonitoringChange = { bms.setMonitoring(it) },
             onOpenSelection = { screen = SCREEN_SELECT },

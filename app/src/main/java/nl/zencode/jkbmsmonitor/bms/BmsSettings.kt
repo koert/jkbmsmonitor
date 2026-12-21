@@ -7,9 +7,8 @@ import androidx.core.content.edit
 class BmsSettings(context: Context) {
     private val prefs = context.getSharedPreferences("bms", Context.MODE_PRIVATE)
 
-    /** The saved selection, or null when none was ever saved (then: monitor the first JK BMS units found). */
-    fun loadSelection(): List<BmsDeviceId>? {
-        if (!prefs.getBoolean(KEY_SAVED, false)) return null
+    /** The saved selection, empty when none was ever saved. */
+    fun loadSelection(): List<BmsDeviceId> {
         val text = prefs.getString(KEY_SELECTION, "") ?: ""
         return text.lines().filter { it.isNotBlank() }.mapNotNull { line ->
             val parts = line.split('\t', limit = 2)
@@ -19,7 +18,6 @@ class BmsSettings(context: Context) {
 
     fun saveSelection(selection: List<BmsDeviceId>) {
         prefs.edit {
-            putBoolean(KEY_SAVED, true)
             putString(KEY_SELECTION, selection.joinToString("\n") { "${it.address}\t${it.name}" })
         }
     }
@@ -31,7 +29,6 @@ class BmsSettings(context: Context) {
     }
 
     private companion object {
-        const val KEY_SAVED = "selection_saved"
         const val KEY_SELECTION = "selection"
         const val KEY_MONITORING = "monitoring"
     }

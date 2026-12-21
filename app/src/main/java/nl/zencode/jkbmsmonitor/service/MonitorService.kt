@@ -31,7 +31,8 @@ import kotlin.math.roundToInt
 
 /**
  * Foreground service that keeps the app process, and with it the BLE connections, alive while
- * monitoring is on. Its notification shows the battery values; "Stop" turns monitoring off.
+ * monitoring is on and a BMS is selected. Its notification shows the battery values;
+ * "Stop" turns monitoring off.
  */
 class MonitorService : Service() {
 
@@ -76,7 +77,7 @@ class MonitorService : Service() {
             combine(bms.slots, bms.monitoring) { slots, monitoring -> slots to monitoring }
                 .conflate()
                 .collect { (slots, monitoring) ->
-                    if (!monitoring) {
+                    if (!monitoring || slots.isEmpty()) {
                         stopSelf()
                     } else {
                         getSystemService(NotificationManager::class.java)
@@ -119,15 +120,15 @@ class MonitorService : Service() {
         }
         val withData = slots.mapNotNull { it.data }
         val title = if (withData.isEmpty()) {
-            if (slots.isEmpty()) "Looking for batteries" else "Battery monitoring"
+            "Battery monitoring"
         } else {
             "${withData.map { it.soc }.average().roundToInt()}%  ·  ${formatPower(withData.sumOf { it.power.toDouble() }.toFloat())}"
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_battery)
             .setContentTitle(title)
-            .setContentText(lines.firstOrNull() ?: "Searching…")
-            .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n").ifEmpty { "Searching…" }))
+            .setContentText(lines.firstOrNull())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
             .setContentIntent(open)
             .addAction(0, "Stop", stop)
             .setOngoing(true)

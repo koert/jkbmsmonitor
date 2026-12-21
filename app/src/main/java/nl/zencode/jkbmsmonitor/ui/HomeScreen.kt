@@ -33,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nl.zencode.jkbmsmonitor.bms.BatterySlot
-import nl.zencode.jkbmsmonitor.bms.BmsManager
 import nl.zencode.jkbmsmonitor.bms.BtStatus
 import nl.zencode.jkbmsmonitor.bms.LinkState
 import kotlin.math.roundToInt
@@ -44,7 +43,6 @@ fun HomeScreen(
     slots: List<BatterySlot>,
     monitoring: Boolean,
     canMonitor: Boolean,
-    autoMode: Boolean,
     status: BtStatus,
     onMonitoringChange: (Boolean) -> Unit,
     onOpenSelection: () -> Unit,
@@ -98,12 +96,6 @@ fun HomeScreen(
                         "connect. Turn the switch on to connect again.",
                 )
                 else -> {
-                    if (slots.isEmpty() && autoMode) {
-                        MessageCard(
-                            "Looking for JK BMS units: the first ${BmsManager.MAX_BATTERIES} found are monitored. " +
-                                "Tap the gear to choose the BMS units to monitor.",
-                        )
-                    }
                     slots.forEachIndexed { i, slot ->
                         BatteryCard(slot, Modifier.clickable { onOpenBattery(i) })
                     }

@@ -52,10 +52,11 @@ object BtPermissions {
 /**
  * JK BMS Bluetooth client: the Android counterpart of JKBmsBle in the batmon5 firmware.
  *
- * Monitors up to [MAX_BATTERIES] JK BMS units: the saved selection (matched by BLE address), or,
- * when no selection was ever saved, the first JK BMS units a scan finds (any name).
- * Every JK BMS a scan sees is listed in [found]. Each battery has its own coroutine that connects,
- * requests the device info and then the cell info frames, and reconnects when the link drops.
+ * Monitors the BMS units the user selected and saved, at most [MAX_BATTERIES], matched by BLE
+ * address. It never connects to any other device: without a selection nothing is monitored.
+ * Every JK BMS a scan sees is listed in [found], for the selection screen.
+ * Each battery has its own coroutine that connects, requests the device info and then the cell info
+ * frames, and reconnects when the link drops.
  *
  * Everything runs on the main thread; BLE callbacks only complete deferreds or post to it.
  */
@@ -86,15 +87,15 @@ class BmsManager(private val context: Context) {
     private val _status = MutableStateFlow(BtStatus.NO_PERMISSION)
     val status: StateFlow<BtStatus> = _status.asStateFlow()
 
-    /** The saved selection; null = none saved: the first JK BMS units found are monitored. */
+    /** The saved selection; empty = nothing to monitor. */
     private val _selection = MutableStateFlow(settings.loadSelection())
-    val selection: StateFlow<List<BmsDeviceId>?> = _selection.asStateFlow()
+    val selection: StateFlow<List<BmsDeviceId>> = _selection.asStateFlow()
 
     private val _monitoring = MutableStateFlow(settings.loadMonitoring())
     val monitoring: StateFlow<Boolean> = _monitoring.asStateFlow()
 
     /** The monitored batteries, in slot order. */
-    private val _slots = MutableStateFlow(_selection.value.orEmpty().map { BatterySlot(it) })
+    private val _slots = MutableStateFlow(_selection.value.map { BatterySlot(it) })
     val slots: StateFlow<List<BatterySlot>> = _slots.asStateFlow()
 
     /** Every JK BMS seen by a scan since the app started, oldest first. */
@@ -166,9 +167,6 @@ class BmsManager(private val context: Context) {
         applyState()
     }
 
-    /** False when an empty selection was saved: there is nothing to monitor. */
-    fun hasMonitorTargets(): Boolean = _selection.value?.isNotEmpty() ?: true
-
     /** Full scan for the BMS selection screen: every JK BMS in range ends up in [found]. */
     fun startDiscovery() {
         startScan(discovery = true)
@@ -184,12 +182,11 @@ class BmsManager(private val context: Context) {
     // ==========================================================================================
 
     private fun applyState() {
-        val shouldRun = _status.value == BtStatus.READY && _monitoring.value
+        val shouldRun = _status.value == BtStatus.READY && _monitoring.value && _selection.value.isNotEmpty()
         if (shouldRun && !active) {
             Log.i(TAG, "Monitoring on")
             active = true
             _slots.value.forEachIndexed { i, slot -> startWorker(i, slot.device) }
-            if (_slots.value.size < targetCount()) startScan(discovery = false)
         } else if (!shouldRun && active) {
             Log.i(TAG, "Monitoring off")
             stopWorkers()
@@ -199,15 +196,10 @@ class BmsManager(private val context: Context) {
         if (_status.value != BtStatus.READY) stopScan()
     }
 
-    /** Starts the worker of a slot, replacing the one it had. */
+    /** Starts the worker of a slot; call in slot order. */
     private fun startWorker(index: Int, device: BmsDeviceId) {
         val worker = SlotWorker(index, device)
-        if (index < workers.size) {
-            workers[index].job.cancel()
-            workers[index] = worker
-        } else {
-            workers.add(worker)
-        }
+        workers.add(worker)
         worker.job.start()  // only now: updateSlot() ignores workers that aren't in the list
     }
 
@@ -217,8 +209,6 @@ class BmsManager(private val context: Context) {
         active = false
     }
 
-    private fun targetCount(): Int = _selection.value?.size ?: MAX_BATTERIES
-
     private fun maintenance() {
         val now = SystemClock.elapsedRealtime()
         // A battery's values disappear some time after its last data
@@ -227,11 +217,10 @@ class BmsManager(private val context: Context) {
                 if (it.data != null && now - it.data.timestampMs > DATA_EXPIRY_MS) it.copy(data = null) else it
             }
         }
-        // Rescan while a battery is missing (slot unassigned or disconnected), to pick up new
-        // devices or wake up reconnects; no scanning once all batteries are connected
+        // Rescan while a battery is disconnected, to wake up reconnects; no scanning once
+        // all batteries are connected
         if (active && !_scanning.value && now - lastScanMs > RESCAN_INTERVAL_MS) {
-            val connected = _slots.value.count { it.link == LinkState.CONNECTED }
-            if (connected < targetCount()) startScan(discovery = false)
+            if (_slots.value.any { it.link != LinkState.CONNECTED }) startScan(discovery = false)
         }
     }
 
@@ -315,7 +304,7 @@ class BmsManager(private val context: Context) {
 
         if (!active) return
 
-        // Known device: reconnect now if disconnected
+        // Monitored device: reconnect now if disconnected
         val index = slots.indexOfFirst { it.device.address == address }
         if (index >= 0) {
             val slot = slots[index]
@@ -324,28 +313,7 @@ class BmsManager(private val context: Context) {
                 _slots.value = slots.toMutableList().also { it[index] = slot.copy(device = slot.device.copy(name = name)) }
             }
             if (slot.link == LinkState.DISCONNECTED) workers.getOrNull(index)?.kick()
-            return
         }
-
-        // With a selection, only the selected devices (matched by address above) are monitored
-        if (_selection.value != null) return
-
-        // Known name with a new address (random MAC)
-        val byName = if (name.isEmpty()) -1 else
-            slots.indexOfFirst { it.device.name == name && it.link == LinkState.DISCONNECTED }
-        val device = BmsDeviceId(address, name)
-        if (byName >= 0) {
-            Log.i(TAG, "[SCAN] '$name' has a new address $address")
-            _slots.value = slots.toMutableList().also { it[byName] = BatterySlot(device) }
-            startWorker(byName, device)
-            return
-        }
-
-        // New device: take the next free slot
-        if (slots.size >= MAX_BATTERIES) return
-        Log.i(TAG, "[SCAN] JK BMS '$name' $address RSSI=${result.rssi}")
-        _slots.value = slots + BatterySlot(device)
-        startWorker(slots.size, device)
     }
 
     private fun recordFound(address: String, name: String, rssi: Int) {
@@ -368,7 +336,7 @@ class BmsManager(private val context: Context) {
     // ==========================================================================================
 
     private fun updateSlot(worker: SlotWorker, change: (BatterySlot) -> BatterySlot) {
-        if (workers.getOrNull(worker.index) !== worker) return  // replaced or stopped meanwhile
+        if (workers.getOrNull(worker.index) !== worker) return  // stopped meanwhile
         val slots = _slots.value
         if (worker.index >= slots.size) return
         _slots.value = slots.toMutableList().also { it[worker.index] = change(it[worker.index]) }
