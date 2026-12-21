@@ -74,6 +74,7 @@ class BmsManager(private val context: Context) {
         private const val RECONNECT_INTERVAL_MS = 30_000L
         private const val HEALTH_TIMEOUT_MS = 30_000L    // disconnect after this long without data...
         private const val COMMAND_GRACE_MS = 20_000L     // ...unless a command was sent within this time
+        private const val NO_DATA_MS = 10_000L           // show "no data" after this long without cell info
         // Android keeps the link up for 4 s after the last client closed it; reconnecting sooner gets the
         // same link back, so a BMS that stopped answering would never see a new connection
         private const val LINK_RELEASE_MS = 6_000L
@@ -236,7 +237,7 @@ class BmsManager(private val context: Context) {
         // Rescan while a battery is disconnected, to wake up reconnects; no scanning once
         // all batteries are connected
         if (active && !_scanning.value && now - lastScanMs > RESCAN_INTERVAL_MS) {
-            if (_slots.value.any { it.link != LinkState.CONNECTED }) startScan(discovery = false)
+            if (_slots.value.any { !it.link.isConnected }) startScan(discovery = false)
         }
     }
 
@@ -362,6 +363,7 @@ class BmsManager(private val context: Context) {
     private inner class SlotWorker(val index: Int, val device: BmsDeviceId) {
         private val tag = "$TAG[$index]"
         private val wakeUp = Channel<Unit>(Channel.CONFLATED)
+        private var noData = false  // kept over a reconnect, until cell info arrives
         val job: Job = scope.launch(start = CoroutineStart.LAZY) { run() }
 
         /** The scan saw this BMS: connect now instead of at the next periodic retry. */
@@ -412,7 +414,7 @@ class BmsManager(private val context: Context) {
                     Log.w(tag, "JK BMS service not found or notifications refused")
                     return SessionResult.FAILED.also { disconnected() }
                 }
-                updateSlot(this) { it.copy(link = LinkState.CONNECTED) }
+                updateSlot(this) { it.copy(link = connectedState()) }
                 return stream(gatt)
             } finally {
                 gatt.close()
@@ -421,6 +423,14 @@ class BmsManager(private val context: Context) {
         }
 
         private fun disconnected() = updateSlot(this) { it.copy(link = LinkState.DISCONNECTED) }
+
+        private fun connectedState() = if (noData) LinkState.NO_DATA else LinkState.CONNECTED
+
+        private fun setNoData(value: Boolean) {
+            if (noData == value) return
+            noData = value
+            updateSlot(this) { it.copy(link = connectedState()) }
+        }
 
         /**
          * Requests DEVICE_INFO, then CELL_INFO as soon as its reply arrived; after that the BMS
@@ -433,6 +443,7 @@ class BmsManager(private val context: Context) {
             var cellInfoRequested = false
             var now = SystemClock.elapsedRealtime()
             var lastData = now
+            var lastCellInfo = now
             var lastRequest = now
             var lastCommand = 0L
 
@@ -454,9 +465,14 @@ class BmsManager(private val context: Context) {
                     for (frame in assembler.add(bytes)) {
                         // Any reply means the BMS answered DEVICE_INFO: switch to CELL_INFO
                         deviceInfoReceived = true
-                        handleFrame(frame)
+                        if (handleFrame(frame)) {
+                            lastCellInfo = now
+                            setNoData(false)
+                        }
                     }
                 }
+
+                if (now - lastCellInfo > NO_DATA_MS) setNoData(true)
 
                 val waitingForResponse = lastCommand > 0 && lastData <= lastCommand
                 val needCellInfo = deviceInfoReceived && !cellInfoRequested
@@ -474,19 +490,21 @@ class BmsManager(private val context: Context) {
             }
         }
 
-        private fun handleFrame(frame: ByteArray) {
+        /** Returns whether it was a cell info frame. */
+        private fun handleFrame(frame: ByteArray): Boolean {
             if (!JkProtocol.checksumOk(frame)) Log.w(tag, "Checksum mismatch")
             val info = JkProtocol.parseCellInfo(frame)
             if (info == null) {
                 val type = JkProtocol.frameType(frame)
                 Log.i(tag, "Frame type 0x%02X ignored".format(type))
-                return
+                return false
             }
             updateSlot(this) { slot -> slot.copy(data = merge(slot.data, info)) }
             _slots.value.getOrNull(index)?.data?.let {
                 Log.d(tag, "V=%.2f I=%.2f SOC=%d%% T=%s/%s cells=%dS diff=%.3f".format(
                     it.voltage, it.current, it.soc, it.temp1, it.temp2, it.cells.size, it.cellDiff))
             }
+            return true
         }
     }
 

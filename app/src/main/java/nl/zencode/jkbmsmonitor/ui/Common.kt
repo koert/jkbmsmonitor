@@ -79,12 +79,14 @@ fun flowColor(value: Float): Color = when {
 
 fun linkColor(link: LinkState): Color = when (link) {
     LinkState.CONNECTED -> Palette.Ok
+    LinkState.NO_DATA -> Palette.Warn
     LinkState.CONNECTING -> Palette.Warn
     LinkState.DISCONNECTED -> Palette.Offline
 }
 
 fun linkText(link: LinkState): String = when (link) {
     LinkState.CONNECTED -> "Connected"
+    LinkState.NO_DATA -> "Connected, no data"
     LinkState.CONNECTING -> "Connecting…"
     LinkState.DISCONNECTED -> "Not connected"
 }

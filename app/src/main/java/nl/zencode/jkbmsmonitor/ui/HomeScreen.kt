@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nl.zencode.jkbmsmonitor.bms.BatterySlot
 import nl.zencode.jkbmsmonitor.bms.BtStatus
-import nl.zencode.jkbmsmonitor.bms.LinkState
 import kotlin.math.roundToInt
 
 /** Overview (all batteries together) and one card per battery: the batmon5 overview and battery list. */
@@ -157,7 +156,7 @@ private fun BatteryList(
             slots.forEachIndexed { i, slot ->
                 BatteryCard(slot, Modifier.clickable { onOpenBattery(i) })
             }
-            if (slots.any { it.link != LinkState.CONNECTED }) {
+            if (slots.any { !it.link.isConnected }) {
                 Text(
                     "A JK BMS accepts only one Bluetooth connection: close the JK BMS app " +
                         "(and other monitors) to let this app connect.",

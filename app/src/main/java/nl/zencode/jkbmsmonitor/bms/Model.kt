@@ -27,7 +27,12 @@ data class BatteryData(
     val cellDiff: Float get() = if (cells.isEmpty()) 0f else cells.max() - cells.min()
 }
 
-enum class LinkState { DISCONNECTED, CONNECTING, CONNECTED }
+/** NO_DATA = connected, but the BMS sends no cell info. */
+enum class LinkState {
+    DISCONNECTED, CONNECTING, CONNECTED, NO_DATA;
+
+    val isConnected: Boolean get() = this == CONNECTED || this == NO_DATA
+}
 
 /** One monitored battery: its BMS, the state of the BLE link and its latest values. */
 data class BatterySlot(
