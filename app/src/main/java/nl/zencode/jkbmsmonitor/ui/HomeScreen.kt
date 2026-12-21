@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -145,7 +146,7 @@ private fun OverviewCard(slots: List<BatterySlot>, monitoring: Boolean) {
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             // Smaller when two of them don't fit next to each other
-            val meter = Modifier.weight(1f, fill = false).widthIn(max = 150.dp).aspectRatio(1f)
+            val meter = Modifier.weight(1f, fill = false).widthIn(max = 150.dp).trimMeterGap().aspectRatio(1f)
             Box(meter, contentAlignment = Alignment.Center) {
                 SocArc(soc ?: 0, Modifier.fillMaxSize())
                 MeterLabel("SOC")
@@ -208,6 +209,12 @@ private fun PowerMeter(power: Float?, modifier: Modifier) {
             fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
         )
     }
+}
+
+/** Leaves out the empty bottom of a square round meter: the arc ends well above it. */
+private fun Modifier.trimMeterGap() = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, (placeable.height * 0.88f).roundToInt()) { placeable.place(0, 0) }
 }
 
 /** What a round meter shows, above its value. */
