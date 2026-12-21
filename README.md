@@ -15,7 +15,8 @@ the phone counterpart of the battery part of the batmon5 ESP32 firmware
 The power meter has zero at the top: charging fills it to the right, discharging to the left. Its
 scale starts at ±100 W and adjusts itself to the power. Powers above 9999 W are shown in kW.
 
-In landscape, the home screen shows the overview on the left and the battery cards on the right.
+The overview stays in place while the battery cards scroll below it. In landscape, the overview is on
+the left and the battery cards are on the right.
 
 The colours follow batmon5: green while charging, amber while discharging. The cell difference
 turns amber from 0.050 V and red from 0.100 V, and the lowest cell then takes the same colour.
@@ -34,7 +35,7 @@ turns amber from 0.050 V and red from 0.100 V, and the lowest cell then takes th
 ## Demo mode
 
 Debug builds have a demo mode, to check the screens without a battery in range: gear, then "Demo mode".
-It shows three made-up batteries that go through charging, discharging, high power, a large cell
+It shows four made-up batteries that go through charging, discharging, high power, a large cell
 difference and every connection state in 50 seconds. The title then reads "Demo". It turns off when
 you switch it off, save a selection or close the app.
 

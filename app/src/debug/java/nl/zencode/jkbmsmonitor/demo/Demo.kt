@@ -23,6 +23,7 @@ val DEMO_CYCLE_MS = STEP_MS * POWER_STEPS.size
  * - Demo 1: SOC from 0 to 100%, cells in balance, 60% of the power
  * - Demo 2: one cell gets lower, up to a red cell difference; 40% of the power
  * - Demo 3: not connected, then connecting, then connected and idle
+ * - Demo 4: connected and idle; with four batteries (the maximum) the list has to scroll
  */
 fun demoSlots(nowMs: Long): List<BatterySlot> {
     val t = nowMs % DEMO_CYCLE_MS
@@ -37,6 +38,7 @@ fun demoSlots(nowMs: Long): List<BatterySlot> {
         BatterySlot(device(1), LinkState.CONNECTED, data(nowMs, (phase * 101).toInt(), power * 0.6f, lowBy = 0.002f)),
         BatterySlot(device(2), LinkState.CONNECTED, data(nowMs, 55, power * 0.4f, lowBy = phase * 0.13f)),
         BatterySlot(device(3), link3, if (link3 == LinkState.CONNECTED) data(nowMs, 80, 0f, lowBy = 0.004f) else null),
+        BatterySlot(device(4), LinkState.CONNECTED, data(nowMs, 80, 0f, lowBy = 0.003f)),
     )
 }
 

@@ -97,10 +97,13 @@ fun HomeScreen(
                 }
             }
         } else {
-            ScrollColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                StatusMessage(status, onGrantPermission, onEnableBluetooth)
+            // The overview stays in place, the batteries scroll below it
+            Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OverviewCard(slots, monitoring && canMonitor)
-                BatteryList(slots, monitoring, canMonitor, onOpenSelection, onOpenBattery)
+                ScrollColumn(Modifier.fillMaxWidth().weight(1f)) {
+                    StatusMessage(status, onGrantPermission, onEnableBluetooth)
+                    BatteryList(slots, monitoring, canMonitor, onOpenSelection, onOpenBattery)
+                }
             }
         }
     }
