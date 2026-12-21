@@ -8,7 +8,7 @@ the phone counterpart of the battery part of the batmon5 ESP32 firmware
 
 | Screen | Shows | Navigation |
 |--------|-------|------------|
-| **Batteries** (home) | Overview: average SOC and total power (meters) and average voltage. One card per BMS: name, connection, SOC, voltage, current, power, temperatures, cell voltage difference | Switch: monitoring on/off. Gear: BMS selection. Tap a card: details |
+| **Batteries** (home) | Overview: average SOC and total power (meters). One card per BMS: name, connection, SOC, voltage, current, power, temperatures, cell voltage difference | Switch: monitoring on/off. Gear: BMS selection. Tap a card: details |
 | **Battery details** | One battery per page: SOC, voltage, current, power, both temperatures, every cell voltage with the cell difference | ‹ › or swipe: other batteries. Back: home |
 | **BMS selection** | Every JK BMS in range with signal strength; check the ones to monitor (at most 4) | Refresh: scan again. Save: store the selection. Back: cancel |
 

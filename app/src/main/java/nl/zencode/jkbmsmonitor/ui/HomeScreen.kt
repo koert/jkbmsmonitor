@@ -4,14 +4,17 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -132,45 +135,38 @@ fun MessageCard(text: String, button: String? = null, onClick: () -> Unit = {}) 
     }
 }
 
-/** Average SOC and voltage, total power of the batteries with data. */
+/** Average SOC and total power of the batteries with data. */
 @Composable
 private fun OverviewCard(slots: List<BatterySlot>, monitoring: Boolean) {
     val data = slots.mapNotNull { it.data }
     val soc = if (data.isEmpty()) null else data.map { it.soc }.average().roundToInt()
     val power = if (data.isEmpty()) null else data.sumOf { it.power.toDouble() }.toFloat()
-    val voltage = if (data.isEmpty()) null else data.map { it.voltage }.average().toFloat()
 
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
+            // Smaller when two of them don't fit next to each other
+            val meter = Modifier.weight(1f, fill = false).widthIn(max = 150.dp).aspectRatio(1f)
+            Box(meter, contentAlignment = Alignment.Center) {
                 SocArc(soc ?: 0, Modifier.fillMaxSize())
+                MeterLabel("SOC")
                 Text(
                     when {
                         !monitoring -> "Off"
                         soc == null -> "--"
                         else -> "$soc%"
                     },
-                    fontSize = 32.sp, fontWeight = FontWeight.Bold,
+                    fontSize = 36.sp, fontWeight = FontWeight.Bold,
                     color = if (monitoring) Palette.Value else Palette.Label,
                 )
             }
-            PowerMeter(power.takeIf { monitoring }, Modifier.size(132.dp))
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-        ) {
-            Text("Voltage", Modifier.alignByBaseline(), color = Palette.Label, fontSize = 14.sp)
-            Text(
-                if (voltage == null || !monitoring) "--" else formatVoltage(voltage),
-                Modifier.alignByBaseline(), fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
-            )
+            PowerMeter(power.takeIf { monitoring }, meter)
         }
     }
 }
 
 private const val ARC_START = 135f  // degrees, clockwise from 3 o'clock: the gap is at the bottom
 private const val ARC_SWEEP = 270f
+private val METER_STROKE = 14.dp
 
 @Composable
 private fun SocArc(soc: Int, modifier: Modifier) {
@@ -182,7 +178,7 @@ private fun SocArc(soc: Int, modifier: Modifier) {
 
 /**
  * Power with zero at the top: charging fills the arc to the right, discharging to the left.
- * The scale (shown in the gap at the bottom) follows the power, see [powerScale].
+ * The scale follows the power, see [powerScale].
  */
 @Composable
 private fun PowerMeter(power: Float?, modifier: Modifier) {
@@ -203,21 +199,26 @@ private fun PowerMeter(power: Float?, modifier: Modifier) {
                 }
             }
             // Zero mark
-            drawLine(Palette.Label, Offset(size.width / 2, 0f), Offset(size.width / 2, 12.dp.toPx()), 2.dp.toPx())
+            drawLine(Palette.Label, Offset(size.width / 2, 0f), Offset(size.width / 2, METER_STROKE.toPx()), 2.dp.toPx())
         }
-        Text("Power", Modifier.align(Alignment.TopCenter).padding(top = 28.dp), color = Palette.Label, fontSize = 13.sp)
+        MeterLabel("Power")
         Text(
             if (power == null) "--" else formatPower(power),
             color = if (power == null) Palette.Value else flowColor(power),
-            fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+            fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
         )
-        Text("±$scale W", Modifier.align(Alignment.BottomCenter), color = Palette.Label, fontSize = 12.sp)
     }
+}
+
+/** What a round meter shows, above its value. */
+@Composable
+private fun BoxScope.MeterLabel(text: String) {
+    Text(text, Modifier.align(Alignment.TopCenter).padding(top = 32.dp), color = Palette.Label, fontSize = 14.sp)
 }
 
 /** One arc of a round meter that fills the canvas. */
 private fun DrawScope.meterArc(color: Color, start: Float, sweep: Float) {
-    val stroke = 12.dp.toPx()
+    val stroke = METER_STROKE.toPx()
     drawArc(
         color, start, sweep, false, Offset(stroke / 2, stroke / 2),
         Size(size.width - stroke, size.height - stroke), style = Stroke(stroke, cap = StrokeCap.Round),
