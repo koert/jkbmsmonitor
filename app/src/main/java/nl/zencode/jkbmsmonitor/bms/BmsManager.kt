@@ -74,6 +74,9 @@ class BmsManager(private val context: Context) {
         private const val RECONNECT_INTERVAL_MS = 30_000L
         private const val HEALTH_TIMEOUT_MS = 30_000L    // disconnect after this long without data...
         private const val COMMAND_GRACE_MS = 20_000L     // ...unless a command was sent within this time
+        // Android keeps the link up for 4 s after the last client closed it; reconnecting sooner gets the
+        // same link back, so a BMS that stopped answering would never see a new connection
+        private const val LINK_RELEASE_MS = 6_000L
         private const val DATA_REQUEST_INTERVAL_MS = 15_000L
         private const val SCAN_DURATION_MS = 10_000L     // short scans...
         private const val RESCAN_INTERVAL_MS = 30_000L   // ...repeated only while a battery is missing
@@ -354,7 +357,7 @@ class BmsManager(private val context: Context) {
         _slots.value = slots.toMutableList().also { it[worker.index] = change(it[worker.index]) }
     }
 
-    private enum class SessionResult { FAILED, ENDED }
+    private enum class SessionResult { FAILED, ENDED, SILENT }
 
     private inner class SlotWorker(val index: Int, val device: BmsDeviceId) {
         private val tag = "$TAG[$index]"
@@ -373,6 +376,10 @@ class BmsManager(private val context: Context) {
                     SessionResult.ENDED -> {  // the link dropped: reconnect right away
                         failures = 0
                         delay(1_000)
+                    }
+                    SessionResult.SILENT -> {  // connected, but no data: let the link really drop first
+                        failures = 0
+                        delay(LINK_RELEASE_MS)
                     }
                     SessionResult.FAILED -> {
                         if (++failures < CONNECT_ATTEMPTS) {
@@ -462,7 +469,7 @@ class BmsManager(private val context: Context) {
                 val commandRecent = lastCommand > 0 && now - lastCommand <= COMMAND_GRACE_MS
                 if (!dataRecent && !commandRecent) {
                     Log.w(tag, "No data for ${HEALTH_TIMEOUT_MS / 1000} s, disconnecting")
-                    return SessionResult.ENDED
+                    return SessionResult.SILENT
                 }
             }
         }
