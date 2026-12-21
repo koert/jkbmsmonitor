@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,8 +102,10 @@ fun JkTheme(content: @Composable () -> Unit) {
             onSurfaceVariant = Palette.Label,
             outline = Palette.Label,
         ),
-        content = content,
-    )
+    ) {
+        // Without a Surface, Text would default to black
+        CompositionLocalProvider(LocalContentColor provides Palette.Value, content = content)
+    }
 }
 
 @Composable
