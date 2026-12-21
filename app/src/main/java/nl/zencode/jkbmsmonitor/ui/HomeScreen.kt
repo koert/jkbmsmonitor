@@ -133,8 +133,7 @@ private fun OverviewCard(slots: List<BatterySlot>, monitoring: Boolean) {
     val voltage = if (data.isEmpty()) null else data.map { it.voltage }.average().toFloat()
 
     Card(Modifier.fillMaxWidth()) {
-        Title("Battery")
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
                 SocArc(soc ?: 0, Modifier.fillMaxSize())
                 Text(
