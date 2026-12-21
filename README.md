@@ -23,8 +23,8 @@ turns amber from 0.050 V and red from 0.100 V, and the lowest cell then takes th
 - **Monitoring off** disconnects every BMS (so the JK BMS app can connect) and drops the values;
   the selection is kept. The state is saved.
 - A battery's values disappear five minutes after its last data.
-- While monitoring is on, a foreground service keeps the connections open in the background.
-  Its notification shows the values and has a Stop button (= monitoring off).
+- The app only monitors while it is visible. When it goes to the background or the screen turns
+  off, it disconnects every BMS and drops the values; it reconnects when it is opened again.
 
 ## Code
 
@@ -33,7 +33,6 @@ bms/JkProtocol.kt    request frames, cell info parser (JK02 24S/32S), frame asse
 bms/BmsGatt.kt       one GATT connection as suspend functions
 bms/BmsManager.kt    scanning, selection, one reconnecting worker per battery, data expiry
 bms/BmsSettings.kt   selection and monitoring on/off (SharedPreferences)
-service/MonitorService.kt   foreground service and notification
 ui/                  Compose screens and the batmon5 palette
 ```
 

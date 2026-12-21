@@ -58,6 +58,8 @@ object BtPermissions {
  * Each battery has its own coroutine that connects, requests the device info and then the cell info
  * frames, and reconnects when the link drops.
  *
+ * It scans and connects only while the app is visible (see [setVisible]).
+ *
  * Everything runs on the main thread; BLE callbacks only complete deferreds or post to it.
  */
 @SuppressLint("MissingPermission")  // every BLE call is made only while status == READY
@@ -108,6 +110,7 @@ class BmsManager(private val context: Context) {
     private val workers = ArrayList<SlotWorker>()  // one per slot while monitoring is active
     private var active = false                      // workers running
     private var started = false
+    private var visible = false                     // the activity is on screen
     private var scanCallback: ScanCallback? = null
     private var scanTimeout: Job? = null
     private var lastScanMs = -RESCAN_INTERVAL_MS
@@ -148,6 +151,15 @@ class BmsManager(private val context: Context) {
     }
 
     /**
+     * Call when the app appears on or disappears from the screen. While it isn't visible, all BMS
+     * units are disconnected, nothing is scanned and the values are dropped, as with monitoring off.
+     */
+    fun setVisible(visible: Boolean) {
+        this.visible = visible
+        refresh()
+    }
+
+    /**
      * Off: all BMS units are disconnected (so the JK BMS phone app can connect), scanning stops
      * and values are dropped. The selection is kept. Saved, survives a restart.
      */
@@ -182,7 +194,8 @@ class BmsManager(private val context: Context) {
     // ==========================================================================================
 
     private fun applyState() {
-        val shouldRun = _status.value == BtStatus.READY && _monitoring.value && _selection.value.isNotEmpty()
+        val shouldRun = visible && _status.value == BtStatus.READY && _monitoring.value &&
+            _selection.value.isNotEmpty()
         if (shouldRun && !active) {
             Log.i(TAG, "Monitoring on")
             active = true
@@ -193,7 +206,7 @@ class BmsManager(private val context: Context) {
             stopScan()  // from now on only the selection screen scans
             _slots.value = _slots.value.map { BatterySlot(it.device) }  // drop old values
         }
-        if (_status.value != BtStatus.READY) stopScan()
+        if (!visible || _status.value != BtStatus.READY) stopScan()
     }
 
     /** Starts the worker of a slot; call in slot order. */
@@ -229,12 +242,11 @@ class BmsManager(private val context: Context) {
     // ==========================================================================================
 
     /**
-     * discovery: unfiltered, to list every JK BMS (the screen is on: the selection screen is open).
-     * Otherwise filtered on the JK BMS service and the monitored addresses, which also works with
-     * the screen off.
+     * discovery: unfiltered, to list every JK BMS (for the selection screen).
+     * Otherwise filtered on the JK BMS service and the monitored addresses.
      */
     private fun startScan(discovery: Boolean) {
-        if (_status.value != BtStatus.READY) return
+        if (!visible || _status.value != BtStatus.READY) return
         stopScan()
         val scanner = adapter?.bluetoothLeScanner ?: return
         val filters: List<ScanFilter>? = if (discovery) null else buildList<ScanFilter> {

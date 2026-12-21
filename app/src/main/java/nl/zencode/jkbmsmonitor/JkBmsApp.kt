@@ -4,7 +4,7 @@ import android.app.Application
 import android.content.Context
 import nl.zencode.jkbmsmonitor.bms.BmsManager
 
-/** Owns the BMS client, so monitoring continues while no activity is open (see MonitorService). */
+/** Owns the BMS client, so its state and connections survive the activity being recreated (rotation). */
 class JkBmsApp : Application() {
     lateinit var bms: BmsManager
         private set
