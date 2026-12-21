@@ -8,9 +8,12 @@ the phone counterpart of the battery part of the batmon5 ESP32 firmware
 
 | Screen | Shows | Navigation |
 |--------|-------|------------|
-| **Batteries** (home) | Overview: average SOC (arc), total power and average voltage. One card per BMS: name, connection, SOC, voltage, current, power, temperatures, cell voltage difference | Switch: monitoring on/off. Gear: BMS selection. Tap a card: details |
+| **Batteries** (home) | Overview: average SOC and total power (meters) and average voltage. One card per BMS: name, connection, SOC, voltage, current, power, temperatures, cell voltage difference | Switch: monitoring on/off. Gear: BMS selection. Tap a card: details |
 | **Battery details** | One battery per page: SOC, voltage, current, power, both temperatures, every cell voltage with the cell difference | ‹ › or swipe: other batteries. Back: home |
 | **BMS selection** | Every JK BMS in range with signal strength; check the ones to monitor (at most 4) | Refresh: scan again. Save: store the selection. Back: cancel |
+
+The power meter has zero at the top: charging fills it to the right, discharging to the left. Its
+scale starts at ±100 W and adjusts itself to the power.
 
 The colours follow batmon5: green while charging, amber while discharging. The cell difference
 turns amber from 0.050 V and red from 0.100 V, and the lowest cell then takes the same colour.

@@ -54,6 +54,22 @@ fun cellDiffColor(diff: Float): Color = when {
     else -> Palette.Ok
 }
 
+/** Full scale values of the power meter, in W. */
+private val POWER_SCALES = listOf(100, 200, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000)
+val MIN_POWER_SCALE = POWER_SCALES.first()
+
+/**
+ * The full scale of the power meter for [power], given the [current] one: grows as soon as the
+ * power doesn't fit, but shrinks only when it is below 80% of the smaller scale, so that a power
+ * around a limit doesn't make the meter jump between two scales.
+ */
+fun powerScale(current: Int, power: Float): Int {
+    val p = abs(power)
+    val needed = POWER_SCALES.firstOrNull { p <= it } ?: POWER_SCALES.last()
+    if (needed >= current) return needed
+    return minOf(current, POWER_SCALES.firstOrNull { p < 0.8f * it } ?: POWER_SCALES.last())
+}
+
 /** Green while charging, amber while discharging. */
 fun flowColor(value: Float): Color = when {
     value > 0.05f -> Palette.Ok

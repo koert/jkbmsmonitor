@@ -23,11 +23,19 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -133,7 +141,7 @@ private fun OverviewCard(slots: List<BatterySlot>, monitoring: Boolean) {
     val voltage = if (data.isEmpty()) null else data.map { it.voltage }.average().toFloat()
 
     Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
                 SocArc(soc ?: 0, Modifier.fillMaxSize())
                 Text(
@@ -146,38 +154,74 @@ private fun OverviewCard(slots: List<BatterySlot>, monitoring: Boolean) {
                     color = if (monitoring) Palette.Value else Palette.Label,
                 )
             }
-            Spacer(Modifier.width(20.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Power", color = Palette.Label, fontSize = 14.sp)
-                Text(
-                    if (power == null || !monitoring) "--" else formatPower(power),
-                    color = if (power == null || !monitoring) Palette.Value else flowColor(power),
-                    fontSize = 28.sp, fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.size(8.dp))
-                Text("Voltage", color = Palette.Label, fontSize = 14.sp)
-                Text(
-                    if (voltage == null || !monitoring) "--" else formatVoltage(voltage),
-                    fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
-                )
-            }
+            PowerMeter(power.takeIf { monitoring }, Modifier.size(132.dp))
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        ) {
+            Text("Voltage", Modifier.alignByBaseline(), color = Palette.Label, fontSize = 14.sp)
+            Text(
+                if (voltage == null || !monitoring) "--" else formatVoltage(voltage),
+                Modifier.alignByBaseline(), fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
 
+private const val ARC_START = 135f  // degrees, clockwise from 3 o'clock: the gap is at the bottom
+private const val ARC_SWEEP = 270f
+
 @Composable
 private fun SocArc(soc: Int, modifier: Modifier) {
     Canvas(modifier.padding(6.dp)) {
-        val stroke = 12.dp.toPx()
-        val inset = stroke / 2
-        val arcSize = Size(size.width - stroke, size.height - stroke)
-        val topLeft = Offset(inset, inset)
-        drawArc(Palette.Track, 135f, 270f, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-        if (soc > 0) {
-            drawArc(Palette.Ok, 135f, 270f * soc.coerceIn(0, 100) / 100f, false, topLeft, arcSize,
-                style = Stroke(stroke, cap = StrokeCap.Round))
-        }
+        meterArc(Palette.Track, ARC_START, ARC_SWEEP)
+        if (soc > 0) meterArc(Palette.Ok, ARC_START, ARC_SWEEP * soc.coerceIn(0, 100) / 100f)
     }
+}
+
+/**
+ * Power with zero at the top: charging fills the arc to the right, discharging to the left.
+ * The scale (shown in the gap at the bottom) follows the power, see [powerScale].
+ */
+@Composable
+private fun PowerMeter(power: Float?, modifier: Modifier) {
+    var lastScale by remember { mutableIntStateOf(MIN_POWER_SCALE) }
+    val scale = if (power == null) lastScale else powerScale(lastScale, power)
+    SideEffect { lastScale = scale }
+
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize().padding(6.dp)) {
+            val zero = ARC_START + ARC_SWEEP / 2
+            meterArc(Palette.Track, ARC_START, ARC_SWEEP)
+            if (power != null && power != 0f) {
+                val fraction = (power / scale).coerceIn(-1f, 1f)
+                // Clipped to its own half, so the arc starts flat at zero instead of with a round cap
+                val middle = size.width / 2
+                clipRect(left = if (power > 0) middle else 0f, right = if (power > 0) size.width else middle) {
+                    meterArc(flowColor(power), zero, ARC_SWEEP / 2 * fraction)
+                }
+            }
+            // Zero mark
+            drawLine(Palette.Label, Offset(size.width / 2, 0f), Offset(size.width / 2, 12.dp.toPx()), 2.dp.toPx())
+        }
+        Text("Power", Modifier.align(Alignment.TopCenter).padding(top = 28.dp), color = Palette.Label, fontSize = 13.sp)
+        Text(
+            if (power == null) "--" else formatPower(power),
+            color = if (power == null) Palette.Value else flowColor(power),
+            fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+        )
+        Text("±$scale W", Modifier.align(Alignment.BottomCenter), color = Palette.Label, fontSize = 12.sp)
+    }
+}
+
+/** One arc of a round meter that fills the canvas. */
+private fun DrawScope.meterArc(color: Color, start: Float, sweep: Float) {
+    val stroke = 12.dp.toPx()
+    drawArc(
+        color, start, sweep, false, Offset(stroke / 2, stroke / 2),
+        Size(size.width - stroke, size.height - stroke), style = Stroke(stroke, cap = StrokeCap.Round),
+    )
 }
 
 /** One battery of the list: name, connection, SOC and the main values. */
