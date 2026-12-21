@@ -26,13 +26,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 @SuppressLint("MissingPermission")  // callers check the Bluetooth permissions first
 class BmsGatt(private val context: Context, private val device: BluetoothDevice, private val tag: String) {
 
+    private enum class Op { MTU, DISCOVER, WRITE_DESCRIPTOR, WRITE_CHARACTERISTIC }
+
+    private class Pending(val op: Op, val done: CompletableDeferred<Boolean>)
+
     private var gatt: BluetoothGatt? = null
     private var characteristic: BluetoothGattCharacteristic? = null
     private val _notifications = Channel<ByteArray>(Channel.UNLIMITED)
     val notifications: ReceiveChannel<ByteArray> get() = _notifications
 
     @Volatile private var connected: CompletableDeferred<Boolean>? = null
-    @Volatile private var pending: CompletableDeferred<Boolean>? = null
+    @Volatile private var pending: Pending? = null
     @Volatile var isConnected = false
         private set
 
@@ -45,25 +49,25 @@ class BmsGatt(private val context: Context, private val device: BluetoothDevice,
                 if (isConnected) Log.i(tag, "Disconnected (status $status)")
                 isConnected = false
                 connected?.complete(false)
-                pending?.complete(false)
+                pending?.done?.complete(false)
                 _notifications.close()
             }
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
-            pending?.complete(status == BluetoothGatt.GATT_SUCCESS)
+            finish(Op.MTU, status)
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
-            pending?.complete(status == BluetoothGatt.GATT_SUCCESS)
+            finish(Op.DISCOVER, status)
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
-            pending?.complete(status == BluetoothGatt.GATT_SUCCESS)
+            finish(Op.WRITE_DESCRIPTOR, status)
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
-            pending?.complete(status == BluetoothGatt.GATT_SUCCESS)
+            finish(Op.WRITE_CHARACTERISTIC, status)
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
@@ -90,11 +94,11 @@ class BmsGatt(private val context: Context, private val device: BluetoothDevice,
     }
 
     /** A larger MTU lets a 300-byte frame arrive in fewer notifications; optional. */
-    suspend fun requestMtu(mtu: Int): Boolean = operation { it.requestMtu(mtu) }
+    suspend fun requestMtu(mtu: Int): Boolean = operation(Op.MTU) { it.requestMtu(mtu) }
 
     /** Finds the JK BMS service and characteristic. */
     suspend fun discover(): Boolean {
-        if (!operation(timeoutMs = 10_000) { it.discoverServices() }) return false
+        if (!operation(Op.DISCOVER, timeoutMs = 10_000) { it.discoverServices() }) return false
         characteristic = gatt?.getService(JkProtocol.SERVICE_UUID)?.getCharacteristic(JkProtocol.CHAR_UUID)
         return characteristic != null
     }
@@ -105,7 +109,7 @@ class BmsGatt(private val context: Context, private val device: BluetoothDevice,
         if (!g.setCharacteristicNotification(c, true)) return false
         val cccd = c.getDescriptor(JkProtocol.CCCD_UUID) ?: return true  // some clones lack it
         val value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-        return operation {
+        return operation(Op.WRITE_DESCRIPTOR) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 it.writeDescriptor(cccd, value) == BluetoothStatusCodes.SUCCESS
             } else {
@@ -123,7 +127,7 @@ class BmsGatt(private val context: Context, private val device: BluetoothDevice,
         val noResponse = c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
         val type = if (noResponse) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
                    else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        return operation {
+        return operation(Op.WRITE_CHARACTERISTIC) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 it.writeCharacteristic(c, frame, type) == BluetoothStatusCodes.SUCCESS
             } else {
@@ -139,7 +143,7 @@ class BmsGatt(private val context: Context, private val device: BluetoothDevice,
 
     fun close() {
         isConnected = false
-        pending?.complete(false)
+        pending?.done?.complete(false)
         connected?.complete(false)
         _notifications.close()
         gatt?.let {
@@ -150,11 +154,19 @@ class BmsGatt(private val context: Context, private val device: BluetoothDevice,
         characteristic = null
     }
 
-    private suspend fun operation(timeoutMs: Long = 5_000, start: (BluetoothGatt) -> Boolean): Boolean {
+    /**
+     * Ends the pending operation if it is an [op]. The BMS also starts an MTU exchange of its own, so
+     * onMtuChanged can arrive while another operation is pending; that must not end the other one.
+     */
+    private fun finish(op: Op, status: Int) {
+        pending?.takeIf { it.op == op }?.done?.complete(status == BluetoothGatt.GATT_SUCCESS)
+    }
+
+    private suspend fun operation(op: Op, timeoutMs: Long = 5_000, start: (BluetoothGatt) -> Boolean): Boolean {
         val g = gatt ?: return false
         if (!isConnected) return false
         val done = CompletableDeferred<Boolean>()
-        pending = done
+        pending = Pending(op, done)
         if (!start(g)) {
             pending = null
             return false
