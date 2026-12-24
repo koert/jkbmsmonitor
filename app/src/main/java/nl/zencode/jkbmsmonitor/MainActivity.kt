@@ -3,7 +3,6 @@ package nl.zencode.jkbmsmonitor
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.os.Bundle
-import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -21,18 +20,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
-import kotlinx.coroutines.delay
 import nl.zencode.jkbmsmonitor.bms.BmsManager
 import nl.zencode.jkbmsmonitor.bms.BtPermissions
 import nl.zencode.jkbmsmonitor.bms.BtStatus
-import nl.zencode.jkbmsmonitor.demo.DEMO_AVAILABLE
-import nl.zencode.jkbmsmonitor.demo.demoSlots
 import nl.zencode.jkbmsmonitor.ui.DetailScreen
 import nl.zencode.jkbmsmonitor.ui.HomeScreen
 import nl.zencode.jkbmsmonitor.ui.JkTheme
@@ -85,7 +79,6 @@ private fun App(bms: BmsManager) {
     val found by bms.found.collectAsState()
     val scanning by bms.scanning.collectAsState()
     var screen by rememberSaveable { mutableIntStateOf(SCREEN_HOME) }
-    var demo by rememberSaveable { mutableStateOf(false) }  // not kept after the app is closed
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -110,19 +103,12 @@ private fun App(bms: BmsManager) {
                 onRefresh = { bms.startDiscovery() },
                 onSave = {
                     bms.setSelection(it)
-                    demo = false
                     screen = SCREEN_HOME
                 },
                 onBack = { screen = SCREEN_HOME },
-                demo = if (DEMO_AVAILABLE) demo else null,
-                onDemoChange = {
-                    demo = it
-                    screen = SCREEN_HOME
-                },
             )
             DisposableEffect(Unit) { onDispose { bms.stopDiscovery() } }
         }
-        demo -> DemoScreens(screen, onScreenChange = { screen = it })
         screen >= 0 && monitoring && slots.isNotEmpty() -> {
             BackHandler { screen = SCREEN_HOME }
             DetailScreen(slots, initialIndex = screen, onBack = { screen = SCREEN_HOME })
@@ -139,35 +125,6 @@ private fun App(bms: BmsManager) {
             onEnableBluetooth = {
                 enableBluetoothLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
             },
-        )
-    }
-}
-
-/** The home and detail screens with made-up batteries; the real ones are monitored as usual meanwhile. */
-@Composable
-private fun DemoScreens(screen: Int, onScreenChange: (Int) -> Unit) {
-    var monitoring by rememberSaveable { mutableStateOf(true) }
-    val slots by produceState(demoSlots(SystemClock.elapsedRealtime())) {
-        while (true) {
-            delay(250)  // about as often as a JK BMS sends its values
-            value = demoSlots(SystemClock.elapsedRealtime())
-        }
-    }
-    if (screen >= 0 && monitoring) {
-        BackHandler { onScreenChange(SCREEN_HOME) }
-        DetailScreen(slots, initialIndex = screen, onBack = { onScreenChange(SCREEN_HOME) })
-    } else {
-        HomeScreen(
-            title = "Demo",
-            slots = slots,
-            monitoring = monitoring,
-            canMonitor = true,
-            status = BtStatus.READY,
-            onMonitoringChange = { monitoring = it },
-            onOpenSelection = { onScreenChange(SCREEN_SELECT) },
-            onOpenBattery = onScreenChange,
-            onGrantPermission = {},
-            onEnableBluetooth = {},
         )
     }
 }

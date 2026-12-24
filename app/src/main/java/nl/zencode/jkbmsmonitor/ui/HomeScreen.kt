@@ -64,11 +64,10 @@ fun HomeScreen(
     onOpenBattery: (Int) -> Unit,
     onGrantPermission: () -> Unit,
     onEnableBluetooth: () -> Unit,
-    title: String = "Batteries",
 ) {
     Column(Modifier.fillMaxSize()) {
         Header {
-            Text(title, Modifier.padding(start = 12.dp).weight(1f), fontSize = 22.sp,
+            Text("Batteries", Modifier.padding(start = 12.dp).weight(1f), fontSize = 22.sp,
                 fontWeight = FontWeight.Bold)
             if (!monitoring || !canMonitor) {
                 Text("Off", color = Palette.Label, fontSize = 15.sp)
