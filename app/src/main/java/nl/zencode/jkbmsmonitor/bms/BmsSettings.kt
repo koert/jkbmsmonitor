@@ -3,7 +3,7 @@ package nl.zencode.jkbmsmonitor.bms
 import android.content.Context
 import androidx.core.content.edit
 
-/** The BMS selection and the monitoring on/off state, kept in SharedPreferences. */
+/** The BMS selection, kept in SharedPreferences. */
 class BmsSettings(context: Context) {
     private val prefs = context.getSharedPreferences("bms", Context.MODE_PRIVATE)
 
@@ -22,14 +22,7 @@ class BmsSettings(context: Context) {
         }
     }
 
-    fun loadMonitoring(): Boolean = prefs.getBoolean(KEY_MONITORING, true)
-
-    fun saveMonitoring(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_MONITORING, enabled) }
-    }
-
     private companion object {
         const val KEY_SELECTION = "selection"
-        const val KEY_MONITORING = "monitoring"
     }
 }

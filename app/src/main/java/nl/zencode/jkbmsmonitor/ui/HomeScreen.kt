@@ -22,8 +22,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -56,10 +54,7 @@ import kotlin.math.roundToInt
 @Composable
 fun HomeScreen(
     slots: List<BatterySlot>,
-    monitoring: Boolean,
-    canMonitor: Boolean,
     status: BtStatus,
-    onMonitoringChange: (Boolean) -> Unit,
     onOpenSelection: () -> Unit,
     onOpenBattery: (Int) -> Unit,
     onGrantPermission: () -> Unit,
@@ -69,16 +64,6 @@ fun HomeScreen(
         Header {
             Text("Batteries", Modifier.padding(start = 12.dp).weight(1f), fontSize = 22.sp,
                 fontWeight = FontWeight.Bold)
-            if (!monitoring || !canMonitor) {
-                Text("Off", color = Palette.Label, fontSize = 15.sp)
-            }
-            Switch(
-                checked = monitoring && canMonitor,
-                onCheckedChange = onMonitoringChange,
-                enabled = canMonitor,
-                modifier = Modifier.padding(horizontal = 8.dp),
-                colors = SwitchDefaults.colors(checkedTrackColor = Palette.Ok),
-            )
             IconButton(onClick = onOpenSelection) {
                 Icon(Icons.Filled.Settings, contentDescription = "BMS selection", tint = Palette.Label)
             }
@@ -87,20 +72,20 @@ fun HomeScreen(
             // Overview on the left, batteries on the right; each side scrolls by itself
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ScrollColumn(Modifier.weight(1f).padding(start = 12.dp)) {
-                    OverviewCard(slots, monitoring && canMonitor, maxMeterScale = 1.2f)
+                    OverviewCard(slots, maxMeterScale = 1.2f)
                 }
                 ScrollColumn(Modifier.weight(1f).padding(end = 12.dp)) {
                     StatusMessage(status, onGrantPermission, onEnableBluetooth)
-                    BatteryList(slots, monitoring, canMonitor, onOpenSelection, onOpenBattery)
+                    BatteryList(slots, onOpenSelection, onOpenBattery)
                 }
             }
         } else {
             // The overview stays in place, the batteries scroll below it
             Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OverviewCard(slots, monitoring && canMonitor)
+                OverviewCard(slots)
                 ScrollColumn(Modifier.fillMaxWidth().weight(1f)) {
                     StatusMessage(status, onGrantPermission, onEnableBluetooth)
-                    BatteryList(slots, monitoring, canMonitor, onOpenSelection, onOpenBattery)
+                    BatteryList(slots, onOpenSelection, onOpenBattery)
                 }
             }
         }
@@ -137,19 +122,13 @@ private fun StatusMessage(status: BtStatus, onGrantPermission: () -> Unit, onEna
 @Composable
 private fun BatteryList(
     slots: List<BatterySlot>,
-    monitoring: Boolean,
-    canMonitor: Boolean,
     onOpenSelection: () -> Unit,
     onOpenBattery: (Int) -> Unit,
 ) {
     when {
-        !canMonitor -> MessageCard(
+        slots.isEmpty() -> MessageCard(
             "No BMS selected. Tap the gear to choose the batteries to monitor.",
             button = "Select BMS", onClick = onOpenSelection,
-        )
-        !monitoring -> MessageCard(
-            "Monitoring is off: all BMS units are disconnected, so the JK BMS app can " +
-                "connect. Turn the switch on to connect again.",
         )
         else -> {
             slots.forEachIndexed { i, slot ->
@@ -184,7 +163,7 @@ private val METER_SIZE = 150.dp
  * [maxMeterScale] times their normal size, or smaller when they don't fit next to each other.
  */
 @Composable
-private fun OverviewCard(slots: List<BatterySlot>, monitoring: Boolean, maxMeterScale: Float = 1f) {
+private fun OverviewCard(slots: List<BatterySlot>, maxMeterScale: Float = 1f) {
     val data = slots.mapNotNull { it.data }
     val soc = if (data.isEmpty()) null else data.map { it.soc }.average().roundToInt()
     val power = if (data.isEmpty()) null else data.sumOf { it.power.toDouble() }.toFloat()
@@ -200,16 +179,11 @@ private fun OverviewCard(slots: List<BatterySlot>, monitoring: Boolean, maxMeter
                         SocArc(soc ?: 0, Modifier.fillMaxSize())
                         MeterLabel("SOC")
                         Text(
-                            when {
-                                !monitoring -> "Off"
-                                soc == null -> "--"
-                                else -> "$soc%"
-                            },
+                            if (soc == null) "--" else "$soc%",
                             fontSize = 36.sp, fontWeight = FontWeight.Bold,
-                            color = if (monitoring) Palette.Value else Palette.Label,
                         )
                     }
-                    PowerMeter(power.takeIf { monitoring }, meter)
+                    PowerMeter(power, meter)
                 }
             }
         }

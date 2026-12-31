@@ -97,9 +97,6 @@ class BmsManager(private val context: Context) {
     private val _selection = MutableStateFlow(settings.loadSelection())
     val selection: StateFlow<List<BmsDeviceId>> = _selection.asStateFlow()
 
-    private val _monitoring = MutableStateFlow(settings.loadMonitoring())
-    val monitoring: StateFlow<Boolean> = _monitoring.asStateFlow()
-
     /** The monitored batteries, in slot order. */
     private val _slots = MutableStateFlow(_selection.value.map { BatterySlot(it) })
     val slots: StateFlow<List<BatterySlot>> = _slots.asStateFlow()
@@ -156,21 +153,12 @@ class BmsManager(private val context: Context) {
 
     /**
      * Call when the app appears on or disappears from the screen. While it isn't visible, all BMS
-     * units are disconnected, nothing is scanned and the values are dropped, as with monitoring off.
+     * units are disconnected, nothing is scanned and the values are dropped. This also
+     * lets the JK BMS phone app connect: a BMS accepts only one connection.
      */
     fun setVisible(visible: Boolean) {
         this.visible = visible
         refresh()
-    }
-
-    /**
-     * Off: all BMS units are disconnected (so the JK BMS phone app can connect), scanning stops
-     * and values are dropped. The selection is kept. Saved, survives a restart.
-     */
-    fun setMonitoring(enabled: Boolean) {
-        settings.saveMonitoring(enabled)
-        _monitoring.value = enabled
-        applyState()
     }
 
     /** Monitors exactly these devices from now on (at most MAX_BATTERIES). Saved. */
@@ -194,12 +182,11 @@ class BmsManager(private val context: Context) {
     }
 
     // ==========================================================================================
-    // Monitoring on/off
+    // Starting and stopping
     // ==========================================================================================
 
     private fun applyState() {
-        val shouldRun = visible && _status.value == BtStatus.READY && _monitoring.value &&
-            _selection.value.isNotEmpty()
+        val shouldRun = visible && _status.value == BtStatus.READY && _selection.value.isNotEmpty()
         if (shouldRun && !active) {
             Log.i(TAG, "Monitoring on")
             active = true

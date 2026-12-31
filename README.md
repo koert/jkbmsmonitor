@@ -8,7 +8,7 @@ the phone counterpart of the battery part of the batmon5 ESP32 firmware
 
 | Screen | Shows | Navigation |
 |--------|-------|------------|
-| **Batteries** (home) | Overview: average SOC and total power (meters). One card per BMS: name, connection, SOC, voltage, current, power, temperatures, cell voltage difference | Switch: monitoring on/off. Gear: BMS selection. Tap a card: details |
+| **Batteries** (home) | Overview: average SOC and total power (meters). One card per BMS: name, connection, SOC, voltage, current, power, temperatures, cell voltage difference | Gear: BMS selection. Tap a card: details |
 | **Battery details** | One battery per page: SOC, voltage, current, power, both temperatures, every cell voltage with the cell difference | ‹ › or swipe: other batteries. Back: home |
 | **BMS selection** | Every JK BMS in range with signal strength; check the ones to monitor (at most 4) | Refresh: scan again. Save: store the selection. Back: cancel |
 
@@ -26,11 +26,10 @@ turns amber from 0.050 V and red from 0.100 V, and the lowest cell then takes th
 - **Which BMS units:** the ones checked on the selection screen, matched by Bluetooth address
   and saved. Until a selection is saved, the app connects to nothing (unlike batmon5).
 - A JK BMS accepts only one Bluetooth connection: close the JK BMS app to let this app connect.
-- **Monitoring off** disconnects every BMS (so the JK BMS app can connect) and drops the values;
-  the selection is kept. The state is saved.
 - A battery's values disappear five minutes after its last data.
 - The app only monitors while it is visible. When it goes to the background or the screen turns
   off, it disconnects every BMS and drops the values; it reconnects when it is opened again.
+  To use the JK BMS app, leave this app: that frees the connection.
 
 ## Code
 
@@ -38,7 +37,7 @@ turns amber from 0.050 V and red from 0.100 V, and the lowest cell then takes th
 bms/JkProtocol.kt    request frames, cell info parser (JK02 24S/32S), frame assembler
 bms/BmsGatt.kt       one GATT connection as suspend functions
 bms/BmsManager.kt    scanning, selection, one reconnecting worker per battery, data expiry
-bms/BmsSettings.kt   selection and monitoring on/off (SharedPreferences)
+bms/BmsSettings.kt   the saved BMS selection (SharedPreferences)
 ui/                  Compose screens and the batmon5 palette
 ```
 

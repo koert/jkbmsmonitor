@@ -29,11 +29,11 @@ The bar: no Kotlin compiler warnings, and lint warnings only for the deliberatel
 ## Architecture
 
 - **`JkBmsApp`** creates the single `BmsManager` and starts it. Code reaches it through the `Context.bms` extension. Because it lives in the Application rather than an activity, the connections survive a rotation.
-- **`bms/BmsManager`** is the Android counterpart of `JKBmsBle`. All of its state is in `StateFlow`s (`status`, `monitoring`, `selection`, `slots`, `found`, `scanning`), and it does everything on `Dispatchers.Main.immediate`, so there is no locking. BLE callbacks only post to that thread or complete deferreds.
+- **`bms/BmsManager`** is the Android counterpart of `JKBmsBle`. All of its state is in `StateFlow`s (`status`, `selection`, `slots`, `found`, `scanning`), and it does everything on `Dispatchers.Main.immediate`, so there is no locking. BLE callbacks only post to that thread or complete deferreds.
   - **Slots:** there is one `BatterySlot` per monitored BMS, at most `MAX_BATTERIES` (4).
   - **Selection:** the app only connects to devices the user checked and saved on the selection screen, matched by address. An empty `selection` (also the initial state) means there is nothing to monitor. This deliberately differs from the firmware, which picks up units by name on its own. Scans list any device advertising the `ffe0` service in `found`, whatever its name.
   - **Workers:** each slot has a `SlotWorker` coroutine that connects, streams and reconnects. Workers are created `LAZY` and started by `startWorker()` only after they are in the `workers` list. `updateSlot()` ignores workers that aren't in that list, so a cancelled worker can't overwrite state.
-  - **Starting and stopping:** `applyState()` starts the workers when the app is visible, `status == READY && monitoring` and the selection isn't empty, and stops them otherwise. `MainActivity` reports visibility with `setVisible()` from `onStart`/`onStop`, skipping `onStop` on a configuration change. There is deliberately no foreground service or notification: in the background the app disconnects and doesn't scan. Call `refresh()` after a permission or Bluetooth change; the activity's `onResume` does.
+  - **Starting and stopping:** `applyState()` starts the workers when the app is visible, `status == READY` and the selection isn't empty, and stops them otherwise. `MainActivity` reports visibility with `setVisible()` from `onStart`/`onStop`, skipping `onStop` on a configuration change. There is deliberately no foreground service or notification: in the background the app disconnects and doesn't scan. Call `refresh()` after a permission or Bluetooth change; the activity's `onResume` does.
   - **Scans:** a scan lasts 10 s. Discovery scans (from the selection screen) are unfiltered. Rescans while monitoring filter on the `ffe0` service UUID and the slots' addresses. Nothing is scanned while the app isn't visible.
 - **`bms/BmsGatt`** wraps one `BluetoothGatt` as suspend functions. Only one GATT operation may be pending, so call them one after another from the worker. Notifications arrive in a `Channel` that is closed on disconnect; the worker sees that as the end of the session. The code covers both the API 33+ and the older write/notify APIs: the API 33+ calls return `BluetoothStatusCodes`, not GATT status codes.
 - **`bms/JkProtocol`** is pure Kotlin and unit tested.
@@ -46,5 +46,5 @@ The bar: no Kotlin compiler warnings, and lint warnings only for the deliberatel
 
 ## Device behaviour to keep in mind
 
-- A JK BMS accepts only one BLE connection. The monitoring switch exists so the JK BMS phone app can connect; turning it off disconnects everything and drops the values.
+- A JK BMS accepts only one BLE connection. There is no monitoring on/off switch: the app monitors whenever it is visible, and leaving it disconnects everything so the JK BMS phone app can connect.
 - The runtime permissions are `BLUETOOTH_SCAN`/`BLUETOOTH_CONNECT` on API 31+ and `ACCESS_FINE_LOCATION` on API 29–30 (`BtPermissions`). Every BLE call is marked `@SuppressLint("MissingPermission")` and made only while `status == READY`.

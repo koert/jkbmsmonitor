@@ -73,7 +73,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App(bms: BmsManager) {
     val status by bms.status.collectAsState()
-    val monitoring by bms.monitoring.collectAsState()
     val selection by bms.selection.collectAsState()
     val slots by bms.slots.collectAsState()
     val found by bms.found.collectAsState()
@@ -109,16 +108,13 @@ private fun App(bms: BmsManager) {
             )
             DisposableEffect(Unit) { onDispose { bms.stopDiscovery() } }
         }
-        screen >= 0 && monitoring && slots.isNotEmpty() -> {
+        screen >= 0 && slots.isNotEmpty() -> {
             BackHandler { screen = SCREEN_HOME }
             DetailScreen(slots, initialIndex = screen, onBack = { screen = SCREEN_HOME })
         }
         else -> HomeScreen(
             slots = slots,
-            monitoring = monitoring,
-            canMonitor = selection.isNotEmpty(),
             status = status,
-            onMonitoringChange = { bms.setMonitoring(it) },
             onOpenSelection = { screen = SCREEN_SELECT },
             onOpenBattery = { screen = it },
             onGrantPermission = requestPermissions,
